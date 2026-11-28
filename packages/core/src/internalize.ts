@@ -8,7 +8,7 @@ import { OpsStore, processSources, remainingWork, sourceKey, type ProcessOptions
 import type { Source } from './sources.js';
 import { SELF_FACETS, type Facet, type Item } from './types.js';
 import type { Vault } from './vault.js';
-import { TRAIT_MIN_CONVERSATIONS } from './lifecycle.js';
+import { sourceEvidenceTimes, TRAIT_MIN_CONVERSATIONS } from './lifecycle.js';
 
 /**
  * Internalizing a history (docs/internalize.md): choose which conversations are
@@ -139,19 +139,12 @@ function readState(vault: Vault): ConsolidateState {
 
 /** Where a record's support came from: distinct conversations, and the months they span. */
 export function spreadOf(items: Item[]): { conversations: Set<string>; months: Set<string>; refs: Map<string, string> } {
-  const conversations = new Set<string>();
-  const months = new Set<string>();
-  const refs = new Map<string, string>(); // ref → latest time
-  for (const i of items) {
-    for (const e of i.evidence) {
-      if (/^(item|consolidate):/.test(e.ref)) continue; // links to records, not conversations
-      conversations.add(e.ref);
-      const at = e.at ?? i.created;
-      months.add(at.slice(0, 7));
-      if (!refs.has(e.ref) || refs.get(e.ref)! < at) refs.set(e.ref, at);
-    }
-  }
-  return { conversations, months, refs };
+  const refs = sourceEvidenceTimes(items);
+  return {
+    conversations: new Set(refs.keys()),
+    months: new Set([...refs.values()].map((at) => at.slice(0, 7))),
+    refs,
+  };
 }
 
 function buildConsolidationPrompt(facet: Facet, records: Item[], traits: Item[]): string {

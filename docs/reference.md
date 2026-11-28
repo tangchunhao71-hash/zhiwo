@@ -84,7 +84,7 @@ evidence:
 | `visibility` | `vault` `derive` `agents` `public` | `agents` | 只有 `agents` 和 `public` 会给 AI；`vault` 也不发给嵌入接口 |
 | `source` | `user`、`agent:<客户端>`、`import:<来源>` | `user` | 谁写的 |
 | `applies_to` | 场合路径列表，如 `coding`、`writing/twitter` | 空 | 空表示通用。按路径前缀匹配 |
-| `evidence` | `{ref, quote?, at?}` 列表 | 空 | `ref` 可以是 `item:<id>`、`session:…`、`import:…`、`file:…` 或网址。相同的 `ref` 只算一份依据；`item:` 和 `consolidate:` 是依赖关联，不额外计为独立依据 |
+| `evidence` | `{ref, quote?, at?}` 列表 | 空 | `ref` 可以是 `item:<id>`、`session:…`、`import:…`、`file:…` 或网址。相同的 `ref` 只算一份依据；`item:` 和 `consolidate:` 是依赖关联，不额外计为独立依据或刷新佐证时间；同一来源的多个有效时间取最早一个，避免重复处理虚增月份 |
 | `conflicts` | 记录 id 列表 | 空 | 和哪些记录矛盾。只由你裁决 |
 | `held_for` | `untrusted-client:<客户端>`、`injection:<规则名>` | 无 | 被扣住的原因。有它的记录是假设，攒多少依据都不会生效，只有 `zhiwo confirm` 能放行 |
 | `needs_review` | `true` | 无 | 它直接或间接依据的记录被替代、撤回或忘记了 |

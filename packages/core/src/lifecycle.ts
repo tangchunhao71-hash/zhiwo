@@ -61,15 +61,29 @@ export const TRAIT_MIN_CONVERSATIONS = 3;
 export const TRAIT_MIN_MONTHS = 2;
 const LINK_REF = /^(item|consolidate):/;
 
-export function traitSpread(item: Pick<Item, 'evidence' | 'created'>): { conversations: number; months: number } {
-  const refs = new Set<string>();
-  const months = new Set<string>();
-  for (const e of item.evidence) {
-    if (LINK_REF.test(e.ref)) continue;
-    refs.add(e.ref);
-    months.add((e.at ?? item.created).slice(0, 7));
+/**
+ * One conservative observation time per source ref. Repeated processing or
+ * quoting the same source cannot manufacture additional calendar months or
+ * refresh a belief. Keep the earliest known valid timestamp for that source.
+ */
+export function sourceEvidenceTimes(items: readonly Pick<Item, 'evidence' | 'created'>[]): Map<string, string> {
+  const refs = new Map<string, string>();
+  for (const item of items) {
+    for (const e of item.evidence) {
+      if (LINK_REF.test(e.ref)) continue;
+      const time = Date.parse(e.at ?? item.created);
+      if (!Number.isFinite(time)) continue;
+      const at = new Date(time).toISOString();
+      const previous = refs.get(e.ref);
+      if (previous === undefined || at < previous) refs.set(e.ref, at);
+    }
   }
-  return { conversations: refs.size, months: months.size };
+  return refs;
+}
+
+export function traitSpread(item: Pick<Item, 'evidence' | 'created'>): { conversations: number; months: number } {
+  const refs = sourceEvidenceTimes([item]);
+  return { conversations: refs.size, months: new Set([...refs.values()].map((at) => at.slice(0, 7))).size };
 }
 
 /** Whether a record is a guessed trait, whose standing follows `traitSpread`. */
@@ -88,7 +102,7 @@ export function independentEvidence(item: Pick<Item, 'evidence'>): number {
 
 /** The most recent moment the record was supported. */
 export function lastSupportedAt(item: Item): number {
-  const times = [item.confirmedAt, item.created, ...item.evidence.map((e) => e.at)]
+  const times = [item.confirmedAt, item.created, ...sourceEvidenceTimes([item]).values()]
     .filter((t): t is string => !!t)
     .map((t) => Date.parse(t))
     .filter((t) => Number.isFinite(t));

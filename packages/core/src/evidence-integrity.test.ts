@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Vault } from './vault.js';
-import { confidence, independentEvidence } from './lifecycle.js';
+import { confidence, independentEvidence, lastSupportedAt, traitSpread } from './lifecycle.js';
+import { spreadOf } from './internalize.js';
 
 let root: string;
 let vault: Vault;
@@ -20,6 +21,42 @@ afterEach(() => {
 });
 
 describe('evidence integrity', () => {
+  it('does not let repeated source timestamps create a second month of support', () => {
+    const jan = '2026-01-10T00:00:00Z';
+    const feb = '2026-02-10T00:00:00Z';
+    const t = vault.remember({
+      body: 'User prefers quiet mornings', kind: 'trait', facet: 'behavior', space: 'personal',
+      source: 'agent:test', basis: 'inferred',
+      evidence: ['a', 'b', 'c'].map((ref) => ({ ref: `session:${ref}`, at: jan })),
+    }, now).item;
+    expect(t.status).toBe('hypothesis');
+    const replay = vault.support(t.id, { ref: 'session:a', quote: 'Repeated citation', at: feb }, now);
+    expect(replay.promoted).toBe(false);
+    expect(traitSpread(replay.item)).toEqual({ conversations: 3, months: 1 });
+    const spread = spreadOf([t, replay.item]);
+    expect(spread.conversations.size).toBe(3);
+    expect([...spread.months]).toEqual(['2026-01']);
+    expect(spread.refs.get('session:a')).toBe(new Date(jan).toISOString());
+    expect(vault.support(t.id, { ref: 'session:d', at: feb }, now).promoted).toBe(true);
+  });
+
+  it('keeps old evidence old even if a dependency link or repeated citation is added later', () => {
+    const jan = '2026-01-10T00:00:00Z';
+    const created = new Date(jan);
+    const item = vault.remember({
+      body: 'User occasionally sketches diagrams', facet: 'behavior', space: 'personal',
+      source: 'agent:test', basis: 'observed', evidence: [{ ref: 'session:a', at: jan }],
+    }, created).item;
+    const replay = vault.support(item.id, { ref: 'session:a', quote: 'Repeated citation', at: now.toISOString() }, now).item;
+    const linked = vault.support(item.id, { ref: 'item:derived', at: now.toISOString() }, now).item;
+    expect(lastSupportedAt(replay)).toBe(created.getTime());
+    expect(lastSupportedAt(linked)).toBe(created.getTime());
+    expect(confidence(linked, now)).toBe(confidence(item, now));
+    const fresh = vault.support(item.id, { ref: 'session:b', at: now.toISOString() }, now).item;
+    expect(lastSupportedAt(fresh)).toBe(now.getTime());
+    expect(confidence(fresh, now)).toBeGreaterThan(confidence(item, now));
+  });
+
   it('does not count dependency and consolidation links as independent support at creation or reinforcement', () => {
     const original = vault.remember({ body: 'User records a reading note', facet: 'fact', space: 'personal', source: 'user' }, now).item;
     const guess = vault.remember({
