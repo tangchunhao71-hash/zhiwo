@@ -1,7 +1,8 @@
 import {
-  DATA_NOTICE, byConfidence, deliver, estimateTokens, policyCovers, renderItem, type Delivery,
+  DATA_NOTICE, byConfidence, canServe, deliver, estimateTokens, policyCovers, renderItem, type Delivery,
 } from './delivery.js';
 import type { Hit, SearchFilter } from './index-db.js';
+import { appliesIn, isDeliverable } from './lifecycle.js';
 import { resolveProject, type ProjectInfo } from './project.js';
 import { SELF_FACETS, SERVABLE, type ClientPolicy, type Item } from './types.js';
 import type { Vault } from './vault.js';
@@ -43,7 +44,7 @@ export interface Compiled {
   text: string;
   /** Records actually delivered. */
   ids: string[];
-  /** Retrieved but not delivered, with the reason. */
+  /** Candidates rejected by the Delivery Kernel, with the reason. */
   dropped: Delivery['dropped'];
 }
 
@@ -68,11 +69,18 @@ export interface CompileOptions {
   tool?: string;
 }
 
-function selfSections(vault: Vault, policy: ClientPolicy, now: Date, perFacet = 8): Section[] {
+// Ineligible records must not consume a section's limited candidate slots.
+// The Delivery Kernel still checks all selected records before serving them.
+function eligibleHit(policy: ClientPolicy, context: string | undefined, now: Date) {
+  return ({ item }: Hit): boolean => canServe(policy, item) && !item.heldFor
+    && isDeliverable(item, now) && appliesIn(item.appliesTo, context);
+}
+
+function selfSections(vault: Vault, policy: ClientPolicy, now: Date, context?: string, perFacet = 8): Section[] {
   return SELF_FACETS.map((facet) => ({
     title: FACET_LABEL[facet]!,
     hits: vault.list(servedFilter(policy, { spaces: ['personal', 'work'], facets: [facet], limit: 200 }))
-      .sort(byConfidence(now)).slice(0, perFacet),
+      .filter(eligibleHit(policy, context, now)).sort(byConfidence(now)).slice(0, perFacet),
   }));
 }
 
@@ -82,17 +90,20 @@ function nowSections(
   project: ProjectInfo | null,
   now: Date,
   exclude: Set<string>,
+  context?: string,
   recentDays = 14,
 ): { project: Section[]; recent: Section[] } {
   const projectSections: Section[] = project
     ? (['convention', 'decision', 'fact', 'note'] as const).map((facet) => ({
       title: FACET_LABEL[facet]!,
-      hits: vault.list(servedFilter(policy, { spaces: [project.space], facets: [facet], limit: 15 })),
+      hits: vault.list(servedFilter(policy, { spaces: [project.space], facets: [facet], limit: 15 }))
+        .filter(eligibleHit(policy, context, now)),
     }))
     : [];
   const taken = new Set([...exclude, ...projectSections.flatMap((s) => s.hits.map((h) => h.item.id))]);
   const since = new Date(now.getTime() - recentDays * 86_400_000).toISOString();
   const recent = vault.list(servedFilter(policy, { limit: 60 }))
+    .filter(eligibleHit(policy, context, now))
     .filter((h) => h.item.updated >= since && !taken.has(h.item.id))
     .filter((h) => !h.item.space.startsWith('projects/') || h.item.space === project?.space)
     .slice(0, 10);
@@ -107,8 +118,8 @@ function resolve(opts: CompileOptions): { project: ProjectInfo | null; context: 
 /** Who the user is: me.md + the self model by facet (personal + work spaces). */
 export function compileMe(vault: Vault, policy: ClientPolicy, opts: CompileOptions = {}): Compiled {
   const { context, now } = resolve(opts);
-  const me = policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me') : '';
-  const sections = selfSections(vault, policy, now);
+  const me = policy.can?.read !== false && policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me') : '';
+  const sections = selfSections(vault, policy, now, context);
   const d = deliver(vault, policy, sections.flatMap((s) => s.hits), {
     tool: opts.tool ?? 'get_me', context, now, receipt: opts.receipt,
     budgetTokens: Math.max(500, (opts.budgetTokens ?? 3000) - estimateTokens(me)),
@@ -123,8 +134,8 @@ export function compileContext(
   opts: CompileOptions & { exclude?: string[] } = {},
 ): Compiled & { project: ProjectInfo | null } {
   const { project, context, now } = resolve(opts);
-  const nowDoc = policyCovers(policy, 'personal', 'note') ? vault.readDoc('now') : '';
-  const s = nowSections(vault, policy, project, now, new Set(opts.exclude ?? []));
+  const nowDoc = policy.can?.read !== false && policyCovers(policy, 'personal', 'note') ? vault.readDoc('now') : '';
+  const s = nowSections(vault, policy, project, now, new Set(opts.exclude ?? []), context);
   const d = deliver(vault, policy, [...s.project, ...s.recent].flatMap((x) => x.hits), {
     tool: opts.tool ?? 'get_context', query: project?.space, context, now, receipt: opts.receipt,
     budgetTokens: Math.max(500, (opts.budgetTokens ?? 3000) - estimateTokens(nowDoc)),
@@ -144,10 +155,10 @@ export function compileContext(
 /** Everything injected at session start: one delivery, one receipt, one budget. */
 export function compileSession(vault: Vault, policy: ClientPolicy, opts: CompileOptions = {}): Compiled {
   const { project, context, now } = resolve(opts);
-  const me = policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me') : '';
-  const nowDoc = policyCovers(policy, 'personal', 'note') ? vault.readDoc('now') : '';
-  const self = selfSections(vault, policy, now);
-  const rest = nowSections(vault, policy, project, now, new Set(self.flatMap((s) => s.hits.map((h) => h.item.id))));
+  const me = policy.can?.read !== false && policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me') : '';
+  const nowDoc = policy.can?.read !== false && policyCovers(policy, 'personal', 'note') ? vault.readDoc('now') : '';
+  const self = selfSections(vault, policy, now, context);
+  const rest = nowSections(vault, policy, project, now, new Set(self.flatMap((s) => s.hits.map((h) => h.item.id))), context);
   // Priority under budget: the current project first, then who the user is, then recent changes.
   const d = deliver(vault, policy, [...rest.project, ...self, ...rest.recent].flatMap((s) => s.hits), {
     tool: opts.tool ?? 'session-start', query: project?.space, context, now, receipt: opts.receipt,
