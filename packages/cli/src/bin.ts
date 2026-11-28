@@ -482,7 +482,7 @@ async function main(argv: string[]): Promise<void> {
       if (i.supersededBy) console.log(`被替代    ${i.supersededBy}`);
       if (i.evidence.length) {
         console.log('依据：');
-        for (const e of i.evidence) console.log(`  ${e.at?.slice(0, 10) ?? ''} ${e.ref}${e.quote ? ` — “${e.quote}”` : ''}`);
+        for (const e of i.evidence) console.log(`  ${e.at?.slice(0, 10) ?? ''} ${e.ref}${e.pending ? ' [候选依据]' : ''}${e.quote ? ` — “${e.quote}”` : ''}`);
       }
       return;
     }

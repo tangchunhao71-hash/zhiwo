@@ -482,7 +482,7 @@ export class Vault {
     const basis = input.basis ?? 'stated';
     const evidence = (input.evidence ?? [])
       .filter((e) => e.ref?.trim())
-      .map((e) => ({ ref: e.ref.trim(), quote: e.quote?.trim().slice(0, 500) || undefined, at: e.at ?? observed }));
+      .map((e) => ({ ref: e.ref.trim(), quote: e.quote?.trim().slice(0, 500) || undefined, at: e.at ?? observed, ...(e.pending ? { pending: true } : {}) }));
     const item: Item = {
       id: newId(now),
       title: (input.title?.trim() || body.split('\n')[0]!).slice(0, 120),
@@ -511,7 +511,10 @@ export class Vault {
     const finding = input.scan === false ? undefined
       : scanMemoryText([item.title, body, ...evidence.map((e) => e.quote ?? '')].join('\n'))[0];
     const heldFor = input.heldFor ?? (finding ? `injection:${finding.pattern}` : undefined);
-    if (heldFor) item.heldFor = heldFor;
+    if (heldFor) {
+      item.heldFor = heldFor;
+      item.evidence = item.evidence.map((e) => ({ ...e, pending: true }));
+    }
     item.status = heldFor ? 'hypothesis'
       : isGuessedTrait(item) ? (traitEstablished(item) ? 'active' : 'hypothesis')
       : initialStatus(basis, independentEvidence(item));
@@ -618,27 +621,28 @@ export class Vault {
     id: string,
     evidence: Evidence,
     now = new Date(),
-    opts: { /** false for untrusted writers: their evidence is recorded but cannot make a record believed. */ mayPromote?: boolean } = {},
+    opts: { /** false for untrusted writers: retain evidence as pending, without belief or freshness effects. */ mayPromote?: boolean } = {},
   ): { item: Item; promoted: boolean } {
     const found = this.mustGet(id);
     if (!['active', 'hypothesis'].includes(found.item.status)) throw new Error(`item ${id} is ${found.item.status}`);
     if (!evidence.ref?.trim()) throw new Error('evidence.ref is required');
     const ts = now.toISOString();
     const quote = evidence.quote?.trim().slice(0, 500) || undefined;
-    // Re-running the same source must not pile up identical evidence.
-    if (found.item.evidence.some((e) => e.ref === evidence.ref.trim() && (e.quote ?? undefined) === quote)) {
+    const pending = opts.mayPromote === false || evidence.pending === true;
+    // Repeated proposals must not create duplicates, nor block later trusted evidence.
+    if (found.item.evidence.some((e) => e.ref === evidence.ref.trim() && (e.quote ?? undefined) === quote && !!e.pending === pending)) {
       return { item: found.item, promoted: false };
     }
     const item: Item = {
       ...found.item,
-      evidence: [...found.item.evidence, { ref: evidence.ref.trim(), quote: evidence.quote?.trim().slice(0, 500) || undefined, at: evidence.at ?? ts }],
-      updated: ts,
+      evidence: [...found.item.evidence, { ref: evidence.ref.trim(), quote, at: evidence.at ?? ts, ...(pending ? { pending: true } : {}) }],
+      updated: pending ? found.item.updated : ts,
     };
-    const promoted = item.status === 'hypothesis' && !item.heldFor && opts.mayPromote !== false
+    const promoted = item.status === 'hypothesis' && !item.heldFor && !pending
       && (isGuessedTrait(item) ? traitEstablished(item) : independentEvidence(item) >= PROMOTE_AT_EVIDENCE);
     if (promoted) item.status = 'active';
     this.write(item, join(this.root, found.path), 'support');
-    this.activity({ action: promoted ? 'promote' : 'support', ids: [id], detail: evidence.ref });
+    this.activity({ action: promoted ? 'promote' : 'support', ids: [id], detail: pending ? `pending:${evidence.ref}` : evidence.ref });
     return { item, promoted };
   }
 

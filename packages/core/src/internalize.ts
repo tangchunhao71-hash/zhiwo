@@ -230,7 +230,7 @@ export async function consolidate(
         // retracting one of them marks the trait for review.
         const evidence = [
           ...[...spread.refs].map(([ref, at]) => ({
-            ref, at, quote: supports.find((x) => x.evidence.some((e) => e.ref === ref))?.body.slice(0, 200),
+            ref, at, quote: supports.find((x) => x.evidence.some((e) => !e.pending && e.ref === ref))?.body.slice(0, 200),
           })),
           ...supports.map((x) => ({ ref: `item:${x.id}`, at: x.created, quote: x.body.slice(0, 120) })),
         ];

@@ -70,7 +70,7 @@ export function sourceEvidenceTimes(items: readonly Pick<Item, 'evidence' | 'cre
   const refs = new Map<string, string>();
   for (const item of items) {
     for (const e of item.evidence) {
-      if (LINK_REF.test(e.ref)) continue;
+      if (e.pending || LINK_REF.test(e.ref)) continue;
       const time = Date.parse(e.at ?? item.created);
       if (!Number.isFinite(time)) continue;
       const at = new Date(time).toISOString();
@@ -97,7 +97,7 @@ export function traitEstablished(item: Pick<Item, 'evidence' | 'created'>): bool
 
 /** Distinct source refs. Dependency links are provenance, not new observations. */
 export function independentEvidence(item: Pick<Item, 'evidence'>): number {
-  return new Set(item.evidence.map((e) => e.ref).filter((ref) => !LINK_REF.test(ref))).size;
+  return new Set(item.evidence.filter((e) => !e.pending && !LINK_REF.test(e.ref)).map((e) => e.ref)).size;
 }
 
 /** The most recent moment the record was supported. */

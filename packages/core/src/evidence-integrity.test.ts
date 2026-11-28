@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Vault } from './vault.js';
 import { confidence, independentEvidence, lastSupportedAt, traitSpread } from './lifecycle.js';
 import { spreadOf } from './internalize.js';
+import { parseItem, serializeItem } from './markdown.js';
 
 let root: string;
 let vault: Vault;
@@ -21,6 +22,56 @@ afterEach(() => {
 });
 
 describe('evidence integrity', () => {
+  it('keeps untrusted evidence auditable without lending it credibility or freshness', () => {
+    const jan = new Date('2026-01-10T00:00:00Z');
+    const record = vault.remember({
+      body: 'User sometimes sketches before meetings', facet: 'behavior', space: 'personal',
+      source: 'agent:test', basis: 'observed', evidence: [],
+    }, jan).item;
+    for (const ref of ['session:web-a', 'session:web-b']) {
+      expect(vault.support(record.id, { ref }, now, { mayPromote: false }).promoted).toBe(false);
+    }
+    const saved = vault.get(record.id)!.item;
+    expect(saved.evidence.every((e) => e.pending === true)).toBe(true);
+    expect(independentEvidence(saved)).toBe(0);
+    expect(lastSupportedAt(saved)).toBe(jan.getTime());
+    expect(saved.updated).toBe(record.updated);
+    expect(confidence(saved, now)).toBe(confidence(record, now));
+    expect(parseItem(serializeItem(saved), saved.space)!.evidence).toEqual(saved.evidence);
+    vault.close();
+    vault = Vault.open(root);
+    expect(independentEvidence(vault.get(record.id)!.item)).toBe(0);
+    expect(vault.support(record.id, { ref: 'session:trusted-a' }, now).promoted).toBe(false);
+    expect(vault.support(record.id, { ref: 'session:trusted-b' }, now).promoted).toBe(true);
+  });
+
+  it('does not use pending conversations to establish a trait or consolidate its source spread', () => {
+    const jan = '2026-01-10T00:00:00Z';
+    const feb = '2026-02-10T00:00:00Z';
+    const record = vault.remember({
+      body: 'User enjoys early planning', facet: 'behavior', kind: 'trait', space: 'personal',
+      source: 'agent:test', basis: 'observed', evidence: [{ ref: 'session:a', at: jan }],
+    }, now).item;
+    vault.support(record.id, { ref: 'session:web', at: feb }, now, { mayPromote: false });
+    expect(vault.support(record.id, { ref: 'session:b', at: jan }, now).promoted).toBe(false);
+    const saved = vault.get(record.id)!.item;
+    expect(traitSpread(saved)).toEqual({ conversations: 2, months: 1 });
+    expect(spreadOf([saved]).refs.has('session:web')).toBe(false);
+    expect(vault.support(record.id, { ref: 'session:c', at: feb }, now).promoted).toBe(true);
+  });
+
+  it('keeps held evidence pending after the user confirms the record itself', () => {
+    const held = vault.remember({
+      body: 'User likes written summaries', facet: 'preference', space: 'personal',
+      source: 'agent:web', heldFor: 'untrusted-client:web', evidence: [{ ref: 'session:web-a' }],
+    }, now).item;
+    expect(held.evidence[0]!.pending).toBe(true);
+    const confirmed = vault.confirm(held.id, now);
+    expect(confirmed.status).toBe('active');
+    expect(confirmed.evidence[0]!.pending).toBe(true);
+    expect(independentEvidence(confirmed)).toBe(0);
+  });
+
   it('does not let repeated source timestamps create a second month of support', () => {
     const jan = '2026-01-10T00:00:00Z';
     const feb = '2026-02-10T00:00:00Z';

@@ -84,7 +84,7 @@ evidence:
 | `visibility` | `vault` `derive` `agents` `public` | `agents` | 只有 `agents` 和 `public` 会给 AI；`vault` 也不发给嵌入接口 |
 | `source` | `user`、`agent:<客户端>`、`import:<来源>` | `user` | 谁写的 |
 | `applies_to` | 场合路径列表，如 `coding`、`writing/twitter` | 空 | 空表示通用。按路径前缀匹配 |
-| `evidence` | `{ref, quote?, at?}` 列表 | 空 | `ref` 可以是 `item:<id>`、`session:…`、`import:…`、`file:…` 或网址。相同的 `ref` 只算一份依据；`item:` 和 `consolidate:` 是依赖关联，不额外计为独立依据或刷新佐证时间；同一来源的多个有效时间取最早一个，避免重复处理虚增月份 |
+| `evidence` | `{ref, quote?, at?, pending?}` 列表 | 空 | `ref` 可以是 `item:<id>`、`session:…`、`import:…`、`file:…` 或网址。相同的 `ref` 只算一份依据；`item:` 和 `consolidate:` 是依赖关联，不额外计为独立依据或刷新佐证时间；同一来源的多个有效时间取最早一个，避免重复处理虚增月份；`pending: true` 表示候选依据，不参与可信度、晋升、跨月跨度或佐证时间计算 |
 | `conflicts` | 记录 id 列表 | 空 | 和哪些记录矛盾。只由你裁决 |
 | `held_for` | `untrusted-client:<客户端>`、`injection:<规则名>` | 无 | 被扣住的原因。有它的记录是假设，攒多少依据都不会生效，只有 `zhiwo confirm` 能放行 |
 | `needs_review` | `true` | 无 | 它直接或间接依据的记录被替代、撤回或忘记了 |
@@ -300,7 +300,7 @@ token 估算：每个窗口的输入按「对话内容 + 约 1400 的提示词�
 - 没写 `trust` 时：`cli`、`claude-code`、`codex`、`cursor`、`gemini-cli` 是 `trusted`，其余一律 `untrusted`。用 `zhiwo trust <客户端> trusted|untrusted` 修改。
 - `permissions` 可以进一步收窄：`read`、`propose`、`write`、`delete` 的子集。它不能给 `untrusted` 的客户端开放 `write` 或 `delete`，提升信任必须显式改 `trust`。
 - 旧写法 `"write": false` 仍然有效，表示只读。
-- 不受信任的客户端：写入的记录不能替代已有记录（想替代的那条记为冲突）；它加的依据不能让假设成立；它不能替用户「确认」；它不能忘记或撤回记录。
+- 不受信任的客户端：写入的记录不能替代已有记录（想替代的那条记为冲突）；它加的依据以 `pending: true` 保存，不能直接或间接提升可信度或让假设成立；它不能替用户「确认」；它不能忘记或撤回记录。
 
 ### 内容检查
 
@@ -425,7 +425,7 @@ token 估算：每个窗口的输入按「对话内容 + 约 1400 的提示词�
 | `explain_usage` | `limit?` | Zhiwo 最近交给这个客户端的记录：时间、工具、给了哪些 |
 | `remember` | `content` `facet` `basis?` `kind?` `quote?` `applies_to?` `event_date?` `space?` `title?` `tags?` `supersedes?` `visibility?` | 记一条。返回相似记录和冲突提示 |
 | `extract_memories` | `text` `space?` `date?` `dry_run?` | 把一段对话拆成多条并与已有记录比对。需要 LLM |
-| `reinforce` | `id` `quote?` `confirmed?` | 给已有记录加一份依据，或标记用户已确认。不受信任的客户端加的依据不能让假设成立；`confirmed` 只有受信任的客户端能用，且对被扣住的记录无效 |
+| `reinforce` | `id` `quote?` `confirmed?` | 给已有记录加一份依据，或标记用户已确认。不受信任的客户端加的依据仅作为候选保存，不能提升可信度或让假设成立；`confirmed` 只有受信任的客户端能用，且对被扣住的记录无效 |
 | `forget` | `id` `wrong?` | 忘掉；`wrong=true` 表示这条是错的。需要删除权限 |
 | `get_entity` | `name` | 一个人、项目、工具的页面（按别名合并，经统一出口） |
 | `find_skills` | `query` `limit?` | 在已批准的技能里找适合当前任务的 |

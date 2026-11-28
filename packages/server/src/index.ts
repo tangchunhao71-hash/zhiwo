@@ -347,7 +347,7 @@ export function createServer({ vault, client, cwd, embedder: given, profile = 'f
       }
       const r = vault.support(id, { ref: sessionRef, quote }, new Date(), { mayPromote: can.write });
       vault.receipt({ client, tool: 'reinforce', ids: [id] });
-      return text(r.promoted ? `已加依据，${id} 现在生效了：${r.item.title}` : `已给 ${id} 加依据。`);
+      return text(!can.write ? `已为 ${id} 保存候选依据，不参与可信度或晋升计算。` : r.promoted ? `已加依据，${id} 现在生效了：${r.item.title}` : `已给 ${id} 加依据。`);
     } catch (err) {
       return fail((err as Error).message);
     }

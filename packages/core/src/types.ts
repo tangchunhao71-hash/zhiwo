@@ -58,6 +58,8 @@ export interface Evidence {
   quote?: string;
   /** When the evidence was seen. */
   at?: string;
+  /** Retained for review; never counts toward belief or freshness. */
+  pending?: boolean;
 }
 
 export interface Item {

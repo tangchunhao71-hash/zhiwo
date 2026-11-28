@@ -30,7 +30,7 @@ function parseEvidence(v: unknown): Evidence[] {
     else if (e && typeof e === 'object') {
       const o = e as Record<string, unknown>;
       const ref = str(o.ref);
-      if (ref) out.push({ ref, quote: str(o.quote), at: str(o.at) });
+      if (ref) out.push({ ref, quote: str(o.quote), at: str(o.at), ...(o.pending === true ? { pending: true } : {}) });
     }
   }
   return out;
@@ -102,9 +102,10 @@ export function serializeItem(item: Item): string {
   if (item.appliesTo.length) data.applies_to = item.appliesTo;
   if (item.evidence.length) {
     data.evidence = item.evidence.map((e) => {
-      const o: Record<string, string> = { ref: e.ref };
+      const o: Record<string, string | boolean> = { ref: e.ref };
       if (e.quote) o.quote = e.quote;
       if (e.at) o.at = e.at;
+      if (e.pending) o.pending = true;
       return o;
     });
   }
