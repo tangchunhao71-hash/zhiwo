@@ -81,9 +81,9 @@ export function traitEstablished(item: Pick<Item, 'evidence' | 'created'>): bool
   return s.conversations >= TRAIT_MIN_CONVERSATIONS && s.months >= TRAIT_MIN_MONTHS;
 }
 
-/** Distinct evidence refs — the same source cited twice is one piece of evidence. */
+/** Distinct source refs. Dependency links are provenance, not new observations. */
 export function independentEvidence(item: Pick<Item, 'evidence'>): number {
-  return new Set(item.evidence.map((e) => e.ref)).size;
+  return new Set(item.evidence.map((e) => e.ref).filter((ref) => !LINK_REF.test(ref))).size;
 }
 
 /** The most recent moment the record was supported. */

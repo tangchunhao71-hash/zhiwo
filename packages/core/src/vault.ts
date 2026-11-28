@@ -514,7 +514,7 @@ export class Vault {
     if (heldFor) item.heldFor = heldFor;
     item.status = heldFor ? 'hypothesis'
       : isGuessedTrait(item) ? (traitEstablished(item) ? 'active' : 'hypothesis')
-      : initialStatus(basis, new Set(evidence.map((e) => e.ref)).size);
+      : initialStatus(basis, independentEvidence(item));
     const conflictsWith = [...(input.conflictsWith ?? [])];
     // A held record cannot replace anything; what it wanted to replace becomes a conflict to resolve.
     const supersedesId = heldFor ? undefined : input.supersedes;
@@ -586,13 +586,20 @@ export class Vault {
     return { item, similar, superseded, flagged, held };
   }
 
-  /** Evidence a record rests on changed: mark the records citing it for review. */
+  /** Evidence changed: flag live dependents transitively, once each, even through an already flagged node. */
   private flagDependents(id: string, ts: string): string[] {
     const out: string[] = [];
-    for (const dep of this.index.dependents(`item:${id}`)) {
-      if (dep.item.needsReview || !['active', 'hypothesis'].includes(dep.item.status)) continue;
-      this.write({ ...dep.item, needsReview: true, updated: ts }, join(this.root, dep.path), 'needs-review');
-      out.push(dep.item.id);
+    const seen = new Set([id]);
+    const queue = [id];
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      for (const dep of this.index.dependents(`item:${queue[cursor]}`)) {
+        if (seen.has(dep.item.id)) continue; // cycles and shared ancestors
+        seen.add(dep.item.id);
+        queue.push(dep.item.id);
+        if (dep.item.needsReview || !['active', 'hypothesis'].includes(dep.item.status)) continue;
+        this.write({ ...dep.item, needsReview: true, updated: ts }, join(this.root, dep.path), 'needs-review');
+        out.push(dep.item.id);
+      }
     }
     return out;
   }
