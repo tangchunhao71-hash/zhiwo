@@ -54,6 +54,17 @@ describe('now.md proposal & apply', () => {
 });
 
 describe('compaction & conflict resolution', () => {
+  it('does not propose or execute a duplicate merge across visibility levels', async () => {
+    const common = { body: 'Use short examples when explaining concepts', facet: 'preference' as const, space: 'personal', source: 'user' };
+    const shared = vault.remember({ ...common, visibility: 'agents' }).item;
+    const secret = vault.remember({ ...common, visibility: 'vault', evidence: [{ ref: 'session:private', quote: 'PRIVATE_MERGE_MARKER' }] }).item;
+    const plan = await planCompact(vault);
+    expect(plan.duplicates).toHaveLength(0);
+    expect(() => vault.mergeDuplicate(shared.id, secret.id)).toThrow(/visibility/);
+    expect(vault.get(shared.id)!.item.evidence).toHaveLength(0);
+    expect(vault.get(secret.id)!.item.status).toBe('active');
+  });
+
   it('clusters exact and lexical duplicates without merging divergent numbers or distinct-date episodes', async () => {
     const u = vault.remember({ body: '回答时先给结论再展开理由', facet: 'preference', space: 'personal', source: 'user' });
     const a1 = vault.remember({ body: '回答时先给结论，再展开理由！', facet: 'preference', space: 'personal', source: 'agent:cc', evidence: [{ ref: 's:1' }] });

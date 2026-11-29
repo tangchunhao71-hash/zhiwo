@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Vault, compileContext, compileMe, compileSession, confidence, deliver, standing, type ClientPolicy, type Item } from './index.js';
 import { servedFilter } from './compile.js';
+import { compilePack } from './context-pack.js';
 import { estimateTokens } from './delivery.js';
 import { appendActivity, readActivity } from './history.js';
 import { buildQuery, spaceOfPath } from './index-db.js';
@@ -75,6 +76,24 @@ describe('helpers', () => {
 });
 
 describe('vault', () => {
+  it('cannot establish an inferred fact using untrusted evidence or dependency links', () => {
+    const original = vault.remember({ body: 'Original observation', facet: 'fact', space: 'personal', source: 'user' }).item;
+    const guess = vault.remember({ body: 'A tentative preference', facet: 'preference', basis: 'inferred', space: 'personal', source: 'agent:test',
+      evidence: [{ ref: 'session:one' }, { ref: 'session:web', untrusted: true }, { ref: `item:${original.id}` }] }).item;
+    expect(guess.status).toBe('hypothesis');
+    expect(vault.support(guess.id, { ref: 'session:web2', untrusted: true }).promoted).toBe(false);
+    expect(vault.support(guess.id, { ref: 'session:two' }).promoted).toBe(true);
+  });
+
+  it('keeps a restrictive local visibility when a newer remote record tries to widen it', () => {
+    const local = vault.remember({ body: 'Private record', facet: 'note', space: 'personal', source: 'user', visibility: 'vault' },
+      new Date('2026-01-01T00:00:00Z')).item;
+    const remote: Item = { ...local, visibility: 'agents', updated: '2026-02-01T00:00:00.000Z', rev: (local.rev ?? 1) + 1 };
+    const path = vault.get(local.id)!.path;
+    expect(vault.applySyncedItem(serializeItem(remote), remote, path)).toBe('kept-local');
+    expect(vault.get(local.id)!.item.visibility).toBe('vault');
+  });
+
   it('remembers, finds Chinese text and flags similar items', () => {
     vault.remember({ body: '习惯先做最小可用版本，再决定是否扩展', facet: 'thinking', space: 'personal', source: 'user' });
     expect(vault.search('最小版本', servedFilter(all))).toHaveLength(1);
@@ -139,6 +158,21 @@ describe('serving policy', () => {
 });
 
 describe('compile', () => {
+  it('honors read denial for user-authored documents in every context compiler', () => {
+    writeFileSync(join(root, 'me.md'), '# Profile\n\nPRIVATE_PROFILE_MARKER');
+    writeFileSync(join(root, 'now.md'), '# Current\n\nPRIVATE_NOW_MARKER');
+    const denied: ClientPolicy = { ...all, can: { read: false, propose: true, write: false, delete: false } };
+    const opts = { receipt: false };
+    expect(compileMe(vault, all, opts).text).toContain('PRIVATE_PROFILE_MARKER');
+    expect(compileContext(vault, all, opts).text).toContain('PRIVATE_NOW_MARKER');
+    expect(compilePack(vault, all, opts).text).toContain('PRIVATE_PROFILE_MARKER');
+    for (const result of [compileMe(vault, denied, opts), compileContext(vault, denied, opts),
+      compileSession(vault, denied, opts), compilePack(vault, denied, opts)]) {
+      expect(result.text).not.toMatch(/PRIVATE_PROFILE_MARKER|PRIVATE_NOW_MARKER/);
+      expect(result.ids).toEqual([]);
+    }
+  });
+
   it('serves the current project only, and does not repeat self items as recent', () => {
     vault.remember({ body: '回答先给结论', facet: 'preference', space: 'personal', source: 'user' });
     vault.remember({ body: 'acme 用 pnpm', facet: 'convention', space: 'projects/acme', source: 'user' });

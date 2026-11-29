@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { compileSession, pinnedHits, readGlossary, servedFilter, type CompileOptions, type Compiled } from './compile.js';
+import { compileSession, pinnedHits, readContextDoc, readGlossary, servedFilter, type CompileOptions, type Compiled } from './compile.js';
 import { type ContextPackConfig } from './config.js';
-import { DATA_NOTICE, deliver, estimateTokens, policyCovers, refusal, renderItem } from './delivery.js';
+import { DATA_NOTICE, deliver, estimateTokens, refusal, renderItem } from './delivery.js';
 import type { LlmCall } from './extract.js';
 import { atomicWrite } from './fsutil.js';
 import type { Hit } from './index-db.js';
@@ -118,9 +118,9 @@ function compile(
   const recordCost = (item: Hit['item']) => estimateTokens(`${renderItem(item, { now })}\n`);
   const pinCost = pinned.reduce((sum, { item }) => sum + recordCost(item), 0);
   const docSpecs = [
-    { label: 'me.md', tool: 'get_me', share: 0.45, text: policy.can?.read !== false && policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me').trim() : '' },
+    { label: 'me.md', tool: 'get_me', share: 0.45, text: readContextDoc(vault, policy, 'me').trim() },
     { label: 'glossary.md', tool: 'get_me', share: 0.25, text: readGlossary(vault, policy) },
-    { label: 'now.md', tool: 'get_context', share: 0.25, text: policy.can?.read !== false && policyCovers(policy, 'personal', 'note') ? vault.readDoc('now').trim() : '' },
+    { label: 'now.md', tool: 'get_context', share: 0.25, text: readContextDoc(vault, policy, 'now').trim() },
   ].filter((spec) => spec.text);
   const docs: string[] = [];
   for (const spec of docSpecs) {

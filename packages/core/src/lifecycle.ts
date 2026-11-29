@@ -61,13 +61,13 @@ export const TRAIT_MIN_CONVERSATIONS = 3;
 const TRAIT_MIN_MONTHS = 2;
 const LINK_REF = /^(item|consolidate):/;
 
-const trustedEvidence = (item: Pick<Item, 'evidence'>) => item.evidence.filter((e) => !e.untrusted);
+/** Independent observations only; dependency links remain provenance. */
+export const trustedEvidence = (item: Pick<Item, 'evidence'>) => item.evidence.filter((e) => !e.untrusted && !LINK_REF.test(e.ref));
 
 function traitSpread(item: Pick<Item, 'evidence' | 'created'>): { conversations: number; months: number } {
   const refs = new Set<string>();
   const months = new Set<string>();
   for (const e of trustedEvidence(item)) {
-    if (LINK_REF.test(e.ref)) continue;
     refs.add(e.ref);
     months.add((e.at ?? item.created).slice(0, 7));
   }
@@ -144,7 +144,6 @@ function believedFrom(item: Item): string {
   if (item.basis === 'stated' || item.basis === 'corrected') return item.created;
   const guessedTrait = isGuessedTrait(item);
   const sorted = trustedEvidence(item)
-    .filter((e) => !guessedTrait || !LINK_REF.test(e.ref))
     .sort((a, b) => (a.at ?? item.created).localeCompare(b.at ?? item.created));
   const refs = new Set<string>();
   const months = new Set<string>();

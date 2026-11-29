@@ -141,6 +141,12 @@ function resolve(opts: CompileOptions): { project: ProjectInfo | null; context: 
   return { project, context: opts.context ?? (project ? 'coding' : undefined), now: opts.now ?? new Date() };
 }
 
+/** Shared policy gate for user-authored context documents. */
+export function readContextDoc(vault: Vault, policy: ClientPolicy, doc: 'me' | 'now'): string {
+  const facet = doc === 'me' ? 'preference' : 'note';
+  return policy.can?.read !== false && policyCovers(policy, 'personal', facet) ? vault.readDoc(doc) : '';
+}
+
 export function readGlossary(vault: Vault, policy: ClientPolicy): string {
   if (policy.can?.read === false) return '';
   if (!policyCovers(policy, 'personal', 'preference') && !policyCovers(policy, 'personal', 'knowledge')) return '';
@@ -151,7 +157,7 @@ export function readGlossary(vault: Vault, policy: ClientPolicy): string {
 /** Who the user is: me.md (+ glossary.md) + the self model by facet (personal + work spaces). */
 export function compileMe(vault: Vault, policy: ClientPolicy, opts: CompileOptions = {}): Compiled {
   const { context, now } = resolve(opts);
-  const me = policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me') : '';
+  const me = readContextDoc(vault, policy, 'me');
   const glossary = readGlossary(vault, policy);
   const sections = selfSections(vault, policy, now);
   const d = deliver(vault, policy, sections.flatMap((s) => s.hits), {
@@ -168,7 +174,7 @@ export function compileContext(
   opts: CompileOptions & { exclude?: string[] } = {},
 ): Compiled & { project: ProjectInfo | null } {
   const { project, context, now } = resolve(opts);
-  const nowDoc = policyCovers(policy, 'personal', 'note') ? vault.readDoc('now') : '';
+  const nowDoc = readContextDoc(vault, policy, 'now');
   const s = nowSections(vault, policy, project, now, new Set(opts.exclude ?? []));
   const d = deliver(vault, policy, [...s.project, ...s.recent].flatMap((x) => x.hits), {
     tool: opts.tool ?? 'get_context', query: project?.space, context, now, receipt: opts.receipt,
@@ -189,9 +195,9 @@ export function compileContext(
 /** Everything injected at session start: one delivery, one receipt, one budget. */
 export function compileSession(vault: Vault, policy: ClientPolicy, opts: CompileOptions = {}): Compiled {
   const { project, context, now } = resolve(opts);
-  const me = policyCovers(policy, 'personal', 'preference') ? vault.readDoc('me') : '';
+  const me = readContextDoc(vault, policy, 'me');
   const glossary = readGlossary(vault, policy);
-  const nowDoc = policyCovers(policy, 'personal', 'note') ? vault.readDoc('now') : '';
+  const nowDoc = readContextDoc(vault, policy, 'now');
   const spaces = ['personal', 'work', ...(project ? [project.space] : [])];
   const pinned = pinnedHits(vault, policy, { context, spaces, now });
   const pinSet = new Set(pinned.map((h) => h.item.id));

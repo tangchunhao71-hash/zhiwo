@@ -40,6 +40,19 @@ const echoLlm = (calls: string[] = []): LlmCall => async (prompt) => {
 };
 
 describe('processing pipeline', () => {
+  it('never processes archival-only sources, even when explicitly selected', async () => {
+    ingest('archive', [t('user', 'ARCHIVE_PRIVATE_MARKER')], { visibility: 'vault', extract: true });
+    const calls: string[] = [];
+    expect(hasPendingWork(vault)).toBe(false);
+    expect(pipelineStatus(vault, { includeParked: true })).toMatchObject({ parked: 1, pending: 0, pendingTokens: 0 });
+    expect((await processSources(vault, { llm: echoLlm(calls), includeParked: true, onlyKeys: new Set(['claude-code:archive']) })).windows).toBe(0);
+    expect(calls).toHaveLength(0);
+    expect(vault.list({ limit: 100 })).toHaveLength(0);
+    ingest('ordinary', [t('user', '以后回答先给结论')]);
+    expect((await processSources(vault, { llm: echoLlm(calls) })).windows).toBe(1);
+    expect(calls).toHaveLength(1);
+  });
+
   it('extracts closed windows once, with the session as evidence and the right spaces', async () => {
     ingest('s1', [t('user', '以后回答先给结论'), t('assistant', '好的')]);
     const calls: string[] = [];

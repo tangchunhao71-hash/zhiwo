@@ -57,7 +57,7 @@ function similarity(
   b: Item,
   vecs?: Map<string, Float32Array>,
 ): { reason: DuplicateGroup['reason']; score: number } | null {
-  if (scopeKey(a) !== scopeKey(b)) return null;
+  if (a.visibility !== b.visibility || scopeKey(a) !== scopeKey(b)) return null;
   if (a.eventDate && b.eventDate && a.eventDate.slice(0, 10) !== b.eventDate.slice(0, 10)) return null;
   if (fingerprint(a.body) === fingerprint(b.body) && fingerprint(a.body)) {
     return { reason: 'exact', score: 1 };
@@ -159,7 +159,7 @@ export function applyCompact(
         if (dropped.has(item.id) || dropped.has(group.keep.id)) continue;
         const keepLive = vault.get(group.keep.id);
         const dropLive = vault.get(item.id);
-        if (!keepLive || !dropLive || keepLive.item.status !== 'active' || dropLive.item.status !== 'active') continue;
+        if (!keepLive || !dropLive || keepLive.item.status !== 'active' || dropLive.item.status !== 'active' || keepLive.item.visibility !== dropLive.item.visibility) continue;
         vault.mergeDuplicate(group.keep.id, item.id);
         dropped.add(item.id);
         droppedIds.push(item.id);
