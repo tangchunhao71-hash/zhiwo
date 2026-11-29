@@ -9,6 +9,7 @@ import type { Embedder } from './lib/embedClient.js';
 import { completeJSON, isLlmConfigured, isLlmLocal, LlmNotConfiguredError } from './lib/llmClient.js';
 import { renderForExtraction, windowsOf, type Source, type Window } from './sources.js';
 import type { Vault } from './vault.js';
+import { PROCESSABLE } from './types.js';
 import { statePath } from './layout.js';
 
 /**
@@ -165,6 +166,7 @@ function planSource(source: Source, row: Cursor | null, opts: { rerunOutdated?: 
 
 /** What is left to extract from one source: closed windows and their rough input tokens. */
 export function remainingWork(source: Source, ops: OpsStore, now?: number): { windows: number; tokens: number; failed: boolean } {
+  if (!PROCESSABLE.has(source.visibility)) return { windows: 0, tokens: 0, failed: false };
   const plan = planSource(source, ops.get(sourceKey(source)), { now });
   if (plan.state === 'failed') return { windows: 0, tokens: 0, failed: true };
   let tokens = 0;
@@ -220,7 +222,7 @@ export function pipelineStatus(vault: Vault, opts: { includeParked?: boolean; no
     const rows = ops.all();
     for (const env of vault.sources.list()) {
       st.sources += 1;
-      if (!env.extract && !opts.includeParked) { st.parked += 1; continue; }
+      if (!PROCESSABLE.has(env.visibility) || (!env.extract && !opts.includeParked)) { st.parked += 1; continue; }
       const row = rows.get(sourceKey(env));
       if (row && row.attempts >= MAX_ATTEMPTS) { st.failed += 1; continue; }
       if (isCaughtUpFast(env, row)) { st.caughtUp += 1; continue; }
@@ -252,7 +254,7 @@ export function hasPendingWork(vault: Vault, now = Date.now()): boolean {
   try {
     const rows = ops.all();
     for (const env of envs) {
-      if (!env.extract) continue;
+      if (!PROCESSABLE.has(env.visibility) || !env.extract) continue;
       if (env.localOnly && !localLlm) continue;
       const row = rows.get(sourceKey(env));
       if (row && row.attempts >= MAX_ATTEMPTS) continue;
@@ -326,7 +328,7 @@ export async function processSources(vault: Vault, opts: ProcessOptions = {}): P
       if (row && row.attempts >= MAX_ATTEMPTS) continue;
       if (isCaughtUpFast(env, row ?? undefined)) continue;
       const source = vault.sources.get(env.client, env.id);
-      if (!source) continue;
+      if (!source || !PROCESSABLE.has(source.visibility)) continue;
       const plan = planSource(source, row, opts);
       if (plan.state !== 'ready') continue;
       if (source.localOnly && !localAllowed) {
