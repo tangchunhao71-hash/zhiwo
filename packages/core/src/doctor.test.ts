@@ -26,7 +26,8 @@ describe('doctor', () => {
     vault.remember({ body: '回答要简短。', facet: 'preference', space: 'personal', source: 'user' });
     const fact = vault.remember({ body: '每周三不开会', facet: 'fact', space: 'work', source: 'user' });
     const dep = vault.remember({ body: '保护专注时间', facet: 'behavior', basis: 'inferred', space: 'work', source: 'agent:t',
-      evidence: [{ ref: `item:${fact.item.id}` }, { ref: 'session:1' }] });
+      // Two independent observations establish the fact; the item link is only provenance.
+      evidence: [{ ref: `item:${fact.item.id}` }, { ref: 'session:1' }, { ref: 'session:2' }] });
     vault.forget(fact.item.id, { hard: true });
     const trait = vault.remember({ body: '深夜工作', facet: 'behavior', kind: 'trait', basis: 'observed', space: 'personal', source: 'agent:t' });
     vault.confirm(trait.item.id); // confirmed by the user: fine even without spread

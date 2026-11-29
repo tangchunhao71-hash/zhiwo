@@ -88,7 +88,7 @@ evidence:
 | `visibility` | `vault` `derive` `agents` `public` | `agents` | 只有 `agents` 和 `public` 会给 AI；`vault` 既不外发也不参与抽取、特征归纳、实体建议和向量嵌入；`derive` 可本地加工但原文/引句不外发 |
 | `source` | `user`、`agent:<客户端>`、`import:<来源>` | `user` | 谁写的 |
 | `applies_to` | 场合路径列表，如 `coding`、`writing/twitter` | 空 | 空表示通用。按路径前缀匹配 |
-| `evidence` | `{ref, quote?, at?, untrusted?}` 列表 | 空 | `ref` 可以是 `item:<id>`、`session:…`、`import:…`、`file:…` 或网址。相同的 `ref` 只算一份依据；`untrusted: true` 的依据不计入有效依据或假设晋升 |
+| `evidence` | `{ref, quote?, at?, untrusted?}` 列表 | 空 | `ref` 可以是 `item:<id>`、`session:…`、`import:…`、`file:…` 或网址。相同的 `ref` 只算一份依据；`untrusted: true` 的依据以及 `item:` / `consolidate:` 依赖关联不计入独立依据、佐证时间或假设晋升；归纳不会把不受信任的依据转成有效依据 |
 | `conflicts` | 记录 id 列表 | 空 | 和哪些记录矛盾。只由你裁决 |
 | `held_for` | `untrusted-client:<客户端>`、`injection:<规则名>` | 无 | 被扣住的原因。有它的记录是假设，攒多少依据都不会生效，只有 `zhiwo confirm` 能放行 |
 | `needs_review` | `true` | 无 | 它依据的记录被替代、撤回或忘记了 |

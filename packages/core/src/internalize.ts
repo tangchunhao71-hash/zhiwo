@@ -8,7 +8,7 @@ import { OpsStore, processSources, remainingWork, sourceKey, type ProcessOptions
 import type { Source } from './sources.js';
 import { isValidContext, PROCESSABLE, SELF_FACETS, SERVABLE, type Facet, type Item } from './types.js';
 import type { Vault } from './vault.js';
-import { TRAIT_MIN_CONVERSATIONS } from './lifecycle.js';
+import { trustedEvidence, TRAIT_MIN_CONVERSATIONS } from './lifecycle.js';
 import { statePath } from './layout.js';
 
 /**
@@ -151,8 +151,7 @@ function spreadOf(items: Item[]): { conversations: Set<string>; months: Set<stri
   const months = new Set<string>();
   const refs = new Map<string, string>(); // ref → latest time
   for (const i of items) {
-    for (const e of i.evidence) {
-      if (/^(item|consolidate):/.test(e.ref)) continue; // links to records, not conversations
+    for (const e of trustedEvidence(i)) {
       conversations.add(e.ref);
       const at = e.at ?? i.created;
       months.add(at.slice(0, 7));
@@ -245,7 +244,7 @@ function applyConsolidatedTraits(
     // retracting one of them marks the trait for review. Omit quotes from non-servable (`derive`) records.
     const evidence = [
       ...[...spread.refs].map(([ref, at]) => {
-        const hit = supports.find((x) => x.evidence.some((e) => e.ref === ref));
+        const hit = supports.find((x) => trustedEvidence(x).some((e) => e.ref === ref));
         const quote = hit && SERVABLE.has(hit.visibility) ? hit.body.slice(0, 200) : undefined;
         return { ref, at, ...(quote ? { quote } : {}) };
       }),

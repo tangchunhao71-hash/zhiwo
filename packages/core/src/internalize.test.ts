@@ -159,6 +159,17 @@ describe('consolidation', () => {
     expect(vault.retract(support.id).flagged).toContain(trait.id);
   });
 
+  it('does not turn untrusted support into trusted evidence through consolidation', async () => {
+    const facts = records(['2025-01', '2025-01', '2025-01']);
+    for (const [i, fact] of facts.entries()) {
+      vault.support(fact.id, { ref: `source:web:${i}`, at: '2025-07-10T00:00:00Z' }, new Date(), { mayPromote: false });
+    }
+    const r = await consolidate(vault, { facets: ['preference'], llm: proposing([{ content: '偏好简短的回答', supports: [1, 2, 3] }]) });
+    expect(r[0]).toMatchObject({ created: 1, established: 0 });
+    const trait = vault.list({ kinds: ['trait'], statuses: ['hypothesis'] })[0]!.item;
+    expect(trait.evidence.some((e) => e.ref.startsWith('source:web:') && !e.untrusted)).toBe(false);
+  });
+
   it('too little spread: a hypothesis for the user, not a belief', async () => {
     records(['2025-01', '2025-01', '2025-01']); // one month only
     const r = await consolidate(vault, { facets: ['preference'], llm: proposing([{ content: '偏好简短的回答', supports: [1, 2, 3] }]) });
