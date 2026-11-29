@@ -401,7 +401,7 @@ token 估算：每个窗口的输入按「对话内容 + 约 1400 的提示词�
 | `zhiwo show <id>` | 一条记录的依据、可信度、状态、替代关系 |
 | `zhiwo inbox [-i\|--interactive]` | 待你处理的：待放行（被扣住的）、假设、冲突、待复核；加 `-i` 进入单键交互审阅（同时可一并裁决冲突对、归并重复、批技能及应用 `now.proposed.md` 草案） |
 | `zhiwo confirm <id>` | 这条是对的：变为成立，清掉冲突、待复核和扣住状态 |
-| `zhiwo compact [--space s] [--apply] [--resolve-conflicts]` | 扫描每个 `(space, facet)` 内的完全/高词面/高语义重复记录（排除数值矛盾和不同事件日期）并列出冲突对；`--apply` 批量合并进最佳代表记录（保留历史）；`--resolve-conflicts` 一并保留较新条替代冲突旧条 |
+| `zhiwo compact [--space s] [--apply] [--resolve-conflicts]` | 扫描每个 `(space, facet)` 内相同可见级别的完全/高词面/高语义重复记录（排除数值矛盾和不同事件日期）并列出冲突对；`--apply` 批量合并进最佳代表记录（保留历史）；`--resolve-conflicts` 一并保留较新条替代冲突旧条 |
 | `zhiwo trust [<客户端> trusted\|untrusted]` | 查看或设置客户端的信任等级 |
 | `zhiwo scan [--hold]` | 检查已生效的记录里有没有像指令的内容（你确认过的除外）；`--hold` 把它们扣住 |
 | `zhiwo retract <id>` | 这条是错的：标为撤回，引用它作依据的记录标为待复核 |
@@ -479,7 +479,7 @@ token 估算：每个窗口的输入按「对话内容 + 约 1400 的提示词�
 | `/mcp/readonly` | 只有 `search` / `fetch` |
 | `POST /v1/ingest` | 提交一段对话原文：`{"conversation_id", "title"?, "project"?, "ended"?, "messages": [{"role": "user"\|"assistant", "content", "at"?}]}`。同一个 `conversation_id` 重复提交只追加新的部分；存为 `channel: api`、`fidelity: verbatim` |
 | `GET /v1/context[?format=text&context=场合&project=slug]` | 编译好的资料 + 当下状态，按这个 token 的客户端权限 |
-| `GET /v1/sync/pull` / `POST /v1/sync/push` | 跨设备增量同步（需 `trusted` 且具备 `spaces: ["*"]`、`facets: ["*"]` 读写权限的 token）。自动过滤 `vault` 级记录与 `local_only` 来源，接收端对正文过注入扫描并保留历史快照 |
+| `GET /v1/sync/pull` / `POST /v1/sync/push` | 跨设备增量同步（需 `trusted` 且具备 `spaces: ["*"]`、`facets: ["*"]` 读写权限的 token）。自动过滤 `vault` 级记录与 `local_only` 来源，接收端对正文过注入扫描并保留历史快照；远端更新不得放宽本机已有记录的可见级别（计为 keptLocal） |
 | `/.well-known/oauth-protected-resource[/mcp]` | 受保护资源元数据（RFC 9728） |
 | `/.well-known/oauth-authorization-server` | 授权服务器元数据（RFC 8414） |
 | `/oauth/register` `/oauth/authorize` `/oauth/token` `/oauth/revoke` | 动态客户端注册、授权页、换取和刷新 token、吊销 |

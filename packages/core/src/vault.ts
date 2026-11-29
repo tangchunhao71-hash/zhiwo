@@ -19,7 +19,7 @@ import { defaultStability, independentEvidence, initialStatus, isGuessedTrait, P
 import { parseItem, serializeItem } from './markdown.js';
 import { GLOSSARY_TEMPLATE, ME_TEMPLATE, NOW_TEMPLATE, VAULT_README } from './templates.js';
 import {
-  SERVABLE, isBasis, isFacet, isKind, isStability, isValidContext, isValidSpace, isVisibility,
+  SERVABLE, VISIBILITIES, isBasis, isFacet, isKind, isStability, isValidContext, isValidSpace, isVisibility,
   type Basis, type ClientPolicy, type Evidence, type Facet, type Item, type Kind, type Stability,
   type Visibility,
 } from './types.js';
@@ -855,6 +855,7 @@ export class Vault {
     return this.locked(() => {
       const keep = this.mustGet(keepId);
       const drop = this.mustGet(dropId);
+      if (keep.item.visibility !== drop.item.visibility) throw new Error('cannot merge records with different visibility');
       if (!['active', 'hypothesis'].includes(keep.item.status)) throw new Error(`keep ${keepId} is ${keep.item.status}`);
       if (!['active', 'hypothesis'].includes(drop.item.status)) throw new Error(`drop ${dropId} is ${drop.item.status}`);
       const ts = now.toISOString();
@@ -950,6 +951,8 @@ export class Vault {
       }
       if (prevText !== undefined && contentHash(prevText) === contentHash(rawText)) return 'unchanged';
       if (existingItem) {
+        // A sync peer cannot silently broaden the local user's disclosure setting.
+        if (VISIBILITIES.indexOf(item.visibility) > VISIBILITIES.indexOf(existingItem.visibility)) return 'kept-local';
         const cmp = item.updated.localeCompare(existingItem.updated);
         if (cmp < 0 || (cmp === 0 && (item.rev ?? 1) <= (existingItem.rev ?? 1))) return 'kept-local';
         const curRel = cur?.path ?? relPath;

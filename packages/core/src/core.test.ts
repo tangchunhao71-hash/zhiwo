@@ -75,6 +75,15 @@ describe('helpers', () => {
 });
 
 describe('vault', () => {
+  it('keeps a restrictive local visibility when a newer remote record tries to widen it', () => {
+    const local = vault.remember({ body: 'Private record', facet: 'note', space: 'personal', source: 'user', visibility: 'vault' },
+      new Date('2026-01-01T00:00:00Z')).item;
+    const remote: Item = { ...local, visibility: 'agents', updated: '2026-02-01T00:00:00.000Z', rev: (local.rev ?? 1) + 1 };
+    const path = vault.get(local.id)!.path;
+    expect(vault.applySyncedItem(serializeItem(remote), remote, path)).toBe('kept-local');
+    expect(vault.get(local.id)!.item.visibility).toBe('vault');
+  });
+
   it('remembers, finds Chinese text and flags similar items', () => {
     vault.remember({ body: '习惯先做最小可用版本，再决定是否扩展', facet: 'thinking', space: 'personal', source: 'user' });
     expect(vault.search('最小版本', servedFilter(all))).toHaveLength(1);
