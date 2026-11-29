@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Vault, compileContext, compileMe, compileSession, confidence, deliver, standing, type ClientPolicy, type Item } from './index.js';
 import { servedFilter } from './compile.js';
+import { compilePack } from './context-pack.js';
 import { estimateTokens } from './delivery.js';
 import { appendActivity, readActivity } from './history.js';
 import { buildQuery, spaceOfPath } from './index-db.js';
@@ -139,6 +140,21 @@ describe('serving policy', () => {
 });
 
 describe('compile', () => {
+  it('honors read denial for user-authored documents in every context compiler', () => {
+    writeFileSync(join(root, 'me.md'), '# Profile\n\nPRIVATE_PROFILE_MARKER');
+    writeFileSync(join(root, 'now.md'), '# Current\n\nPRIVATE_NOW_MARKER');
+    const denied: ClientPolicy = { ...all, can: { read: false, propose: true, write: false, delete: false } };
+    const opts = { receipt: false };
+    expect(compileMe(vault, all, opts).text).toContain('PRIVATE_PROFILE_MARKER');
+    expect(compileContext(vault, all, opts).text).toContain('PRIVATE_NOW_MARKER');
+    expect(compilePack(vault, all, opts).text).toContain('PRIVATE_PROFILE_MARKER');
+    for (const result of [compileMe(vault, denied, opts), compileContext(vault, denied, opts),
+      compileSession(vault, denied, opts), compilePack(vault, denied, opts)]) {
+      expect(result.text).not.toMatch(/PRIVATE_PROFILE_MARKER|PRIVATE_NOW_MARKER/);
+      expect(result.ids).toEqual([]);
+    }
+  });
+
   it('serves the current project only, and does not repeat self items as recent', () => {
     vault.remember({ body: '回答先给结论', facet: 'preference', space: 'personal', source: 'user' });
     vault.remember({ body: 'acme 用 pnpm', facet: 'convention', space: 'projects/acme', source: 'user' });
