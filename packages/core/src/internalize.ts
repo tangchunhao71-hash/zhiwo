@@ -98,7 +98,7 @@ export function planInternalize(vault: Vault, opts: PlanOptions = {}): Internali
   let skippedLocalOnly = 0;
   try {
     for (const env of vault.sources.list()) {
-      if (env.extract || (env.channel !== 'import' && env.channel !== 'backfill')) continue;
+      if (!PROCESSABLE.has(env.visibility) || env.extract || (env.channel !== 'import' && env.channel !== 'backfill')) continue;
       if (opts.clients?.length && !opts.clients.includes(env.client)) continue;
       if (env.localOnly && !localAllowed) { skippedLocalOnly += 1; continue; }
       const s = vault.sources.get(env.client, env.id);

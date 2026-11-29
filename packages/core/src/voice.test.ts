@@ -28,6 +28,16 @@ describe('voice card', () => {
     conv('r', '2025-07', ['这是模型的转述，不是用户的话吧'.repeat(3)], 'reported');
   });
 
+  it('excludes archival-only conversations even when the client is explicitly selected', () => {
+    vault.sources.ingest({ id: 'archive', client: 'chatgpt', channel: 'import', kind: 'chat', fidelity: 'verbatim',
+      occurredAt: '2025-08-01T00:00:00Z', space: 'personal', visibility: 'vault', ended: true, extract: false },
+      [{ role: 'user', text: 'ARCHIVE_PRIVATE_VOICE_MARKER' }]);
+    const c = analyzeVoice(vault, { clients: ['chatgpt'] });
+    expect(c.messages).toBe(30);
+    expect(c.refs.has('source:chatgpt:archive')).toBe(false);
+    expect(c.samples.some((s) => s.text.includes('ARCHIVE_PRIVATE_VOICE_MARKER'))).toBe(false);
+  });
+
   it('measures only the user’s own verbatim words', () => {
     const c = analyzeVoice(vault);
     expect(c.messages).toBe(30); // the reported source and every assistant turn are left out

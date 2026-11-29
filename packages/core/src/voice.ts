@@ -1,7 +1,7 @@
 import { servedFilter, type Compiled } from './compile.js';
 import { DATA_NOTICE, byConfidence, deliver, policyCovers, renderItem } from './delivery.js';
 import { evidenceRef } from './pipeline.js';
-import type { ClientPolicy, Facet, Item } from './types.js';
+import { PROCESSABLE, type ClientPolicy, type Facet, type Item } from './types.js';
 import type { Vault } from './vault.js';
 
 /**
@@ -65,12 +65,12 @@ export function analyzeVoice(vault: Vault, opts: { clients?: string[]; maxMessag
   const maxMsgs = opts.maxMessages ?? 20_000;
   for (const env of vault.sources.list()) {
     if (msgs.length >= maxMsgs) break;
-    if (env.fidelity !== 'verbatim') continue; // a model's summary is not the user's voice
+    if (!PROCESSABLE.has(env.visibility) || env.fidelity !== 'verbatim') continue; // a model's summary is not the user's voice
     if (opts.clients?.length && !opts.clients.includes(env.client)) continue;
     const userBrought = env.channel === 'import' || env.channel === 'backfill' || env.channel === 'manual';
     if (!userBrought && !opts.clients?.includes(env.client) && vault.policy(env.client).trust !== 'trusted') continue;
     const s = vault.sources.get(env.client, env.id);
-    if (!s) continue;
+    if (!s || !PROCESSABLE.has(s.visibility)) continue;
     const ref = evidenceRef(s);
     for (const t of s.turns) {
       if (t.role !== 'user') continue;
